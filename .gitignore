@@ -5,3 +5,9 @@ data/
 logs/
 bin/
 /miranda-service
+
+# Real config files are environment-specific and may carry deployment
+# details; only the documented, generic config.yaml.dist template is
+# checked in. This pattern only matches "*.yaml" exactly, so it does not
+# ignore config.yaml.dist itself.
+config/*.yaml

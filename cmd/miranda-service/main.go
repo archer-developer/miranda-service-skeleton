@@ -3,10 +3,11 @@
 // real service name before shipping — search this file for "TODO" for every
 // spot that needs a decision.
 //
-// Bootstrap: envfile.Load(.env) -> config.Load(config/config.yaml) -> build
-// the real logger -> check required secrets are set -> build the MCP server
-// -> wrap it in a Streamable HTTP handler -> mount it behind bearer auth and
-// /healthz -> serve until SIGINT/SIGTERM, then shut down gracefully.
+// Bootstrap: envfile.Load(.env) -> list config/*.yaml (configFilePaths) ->
+// config.Load(paths...) -> build the real logger -> check required secrets
+// are set -> build the MCP server -> wrap it in a Streamable HTTP handler ->
+// mount it behind bearer auth and /healthz -> serve until SIGINT/SIGTERM,
+// then shut down gracefully.
 package main
 
 import (
@@ -18,6 +19,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 
@@ -30,10 +32,10 @@ import (
 )
 
 const (
-	dotEnvPath        = ".env"
-	defaultConfigPath = "config/config.yaml"
-	// TODO: rename to this service's own env var, e.g. TASKS_CONFIG.
-	configPathEnv   = "SERVICE_CONFIG"
+	dotEnvPath       = ".env"
+	defaultConfigDir = "config"
+	// TODO: rename to this service's own env var, e.g. TASKS_CONFIG_DIR.
+	configDirEnv    = "SERVICE_CONFIG_DIR"
 	shutdownTimeout = 10 * time.Second
 	debugLogDir     = "logs"
 	debugLogFile    = "debug.log"
@@ -46,12 +48,18 @@ func main() {
 		logger.Warn("failed to load .env, continuing with process environment", "error", err)
 	}
 
-	cfgPath := defaultConfigPath
-	if v := os.Getenv(configPathEnv); v != "" {
-		cfgPath = v
+	cfgDir := defaultConfigDir
+	if v := os.Getenv(configDirEnv); v != "" {
+		cfgDir = v
 	}
 
-	cfg, err := config.Load(cfgPath)
+	configPaths, err := configFilePaths(cfgDir, logger)
+	if err != nil {
+		logger.Error("fatal", "error", err)
+		os.Exit(1)
+	}
+
+	cfg, err := config.Load(configPaths...)
 	if err != nil {
 		logger.Error("fatal", "error", err)
 		os.Exit(1)
@@ -69,6 +77,47 @@ func main() {
 		logger.Error("fatal", "error", err)
 		os.Exit(1)
 	}
+}
+
+// configFilePaths lists the real config override files the service should
+// load: every regular file directly under cfgDir whose name ends in
+// ".yaml", sorted by name (os.ReadDir guarantees this) so config.Load's
+// merge order — later file wins per field — is deterministic. This
+// deliberately excludes config.yaml.dist, since it doesn't end in plain
+// ".yaml"; see internal/config's doc comment for the full merge semantics.
+//
+// os.ReadDir is used instead of filepath.Glob deliberately: Glob treats
+// cfgDir as pattern syntax (so a directory literally named e.g.
+// "configs[2024]" silently matches nothing instead of being read as a
+// literal path) and reports "no matches, no error" for a directory that
+// doesn't exist *or* one that exists but can't be read (e.g. a permissions
+// mistake) — indistinguishable from "no config files, use defaults" even
+// though the latter is a real misconfiguration that should be loud.
+// os.ReadDir never interprets cfgDir as a pattern and returns a real error
+// for the unreadable case. A missing cfgDir is not treated as an error here
+// either — it's the same as an empty one, i.e. "no overrides" — but is
+// logged so a typo'd SERVICE_CONFIG_DIR is at least visible in the log
+// rather than silently producing an all-defaults service.
+func configFilePaths(cfgDir string, logger *slog.Logger) ([]string, error) {
+	entries, err := os.ReadDir(cfgDir)
+	if err != nil {
+		if os.IsNotExist(err) {
+			logger.Warn("config directory not found, using built-in defaults", "dir", cfgDir)
+			return nil, nil
+		}
+		return nil, fmt.Errorf("main: read config dir %s: %w", cfgDir, err)
+	}
+
+	var paths []string
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasSuffix(entry.Name(), ".yaml") {
+			continue
+		}
+		paths = append(paths, filepath.Join(cfgDir, entry.Name()))
+	}
+
+	logger.Info("config files discovered", "dir", cfgDir, "paths", paths)
+	return paths, nil
 }
 
 func run(cfg config.Config, logger *slog.Logger) error {

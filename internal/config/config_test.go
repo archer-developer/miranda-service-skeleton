@@ -35,6 +35,29 @@ func TestLoad_InvalidYAMLIsError(t *testing.T) {
 	assert.Error(t, err)
 }
 
+func TestLoad_MultipleFilesMergeInOrderLaterWins(t *testing.T) {
+	base := writeConfigFile(t, "http_addr: \":9999\"\nlogging:\n  level: \"debug\"\n")
+	override := writeConfigFile(t, "logging:\n  level: \"warn\"\n")
+
+	cfg, err := Load(base, override)
+	require.NoError(t, err)
+
+	// override.yaml only touches logging.level; http_addr from base.yaml
+	// survives because yaml.Unmarshal only overwrites fields present in the
+	// document being applied.
+	assert.Equal(t, ":9999", cfg.HTTPAddr)
+	assert.Equal(t, "warn", cfg.Logging.Level)
+}
+
+func TestLoad_MissingFileAmongExistingOnesIsSkipped(t *testing.T) {
+	existing := writeConfigFile(t, "http_addr: \":9999\"\n")
+	missing := filepath.Join(t.TempDir(), "does-not-exist.yaml")
+
+	cfg, err := Load(missing, existing)
+	require.NoError(t, err)
+	assert.Equal(t, ":9999", cfg.HTTPAddr)
+}
+
 func TestValidate(t *testing.T) {
 	tests := []struct {
 		name    string

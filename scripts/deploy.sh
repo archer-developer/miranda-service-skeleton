@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # Builds the service for linux/amd64 and ships the binary plus a systemd
-# --user unit to the target host. config/config.yaml and .env are never
-# touched by this script — they hold host-specific secrets and are managed
-# separately on the server.
+# --user unit to the target host. config/*.yaml (everything but the tracked
+# config.yaml.dist template) and .env are never touched by this script —
+# they hold host-specific secrets and are managed separately on the server.
 #
 # TODO before first use:
 #   - rename remote_dir / service_name / binary_name below to this service
-#   - update healthz_port to match config/config.yaml's http_addr
+#   - update healthz_port to match config/config.yaml's http_addr on the host
 #   - set MIRANDA_DEPLOY_HOST when running, e.g.:
-#       MIRANDA_DEPLOY_HOST=archer@192.168.1.50 ./scripts/deploy.sh
+#       MIRANDA_DEPLOY_HOST=archer@miranda ./scripts/deploy.sh
 set -euo pipefail
 cd "$(dirname "$0")/.."
 

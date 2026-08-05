@@ -34,8 +34,8 @@ Miranda <--Streamable HTTP (bearer token)--> httpserver
    `internal/config.Default()` (`HTTPAddr`) and `scripts/deploy.sh`
    (`healthz_port`).
 5. Rename `SERVICE_MCP_TOKEN` (in `internal/config.Default()`,
-   `.env.example`, `config/config.yaml`) to a name specific to this service,
-   e.g. `TASKS_MCP_TOKEN`.
+   `.env.example`, `config/config.yaml.dist`) to a name specific to this
+   service, e.g. `TASKS_MCP_TOKEN`.
 6. Replace the `ping` tool in `internal/mcpserver/server.go` with real
    tools. Add domain packages under `internal/` as needed (a SQLite store,
    an API client, ...) and wire them into `mcpserver.New` from `cmd/.../main.go`.
@@ -62,6 +62,10 @@ make build
 ```bash
 cp .env.example .env
 # fill in SERVICE_MCP_TOKEN in .env (openssl rand -hex 32)
+
+cp config/config.yaml.dist config/config.yaml
+# edit config/config.yaml — only needs to override what differs from the
+# documented defaults
 
 make run
 ```
@@ -95,16 +99,23 @@ MIRANDA_DEPLOY_HOST=user@host ./scripts/deploy.sh
 ```
 
 Cross-compiles for `linux/amd64`, ships the binary over SSH, and installs
-it as a `systemd --user` service. `config/config.yaml` and `.env` are
-**never uploaded** — create them on the server by hand on first deploy.
+it as a `systemd --user` service. `config/*.yaml` (everything except the
+tracked `config.yaml.dist` template) and `.env` are **never uploaded** —
+create them on the server by hand on first deploy.
 
 ## Configuration
 
-Every field has a built-in default (`internal/config.Default()`), so
-`config/config.yaml` only needs to override what differs. Secrets are never
-stored in `config.yaml` — only the *name* of the environment variable to
-read them from (e.g. `auth_token_env: "SERVICE_MCP_TOKEN"`). The service
-refuses to start if a required env var named in config is unset.
+Every field has a built-in default (`internal/config.Default()`), documented
+with that default in `config/config.yaml.dist` (checked into git, never
+loaded directly — copy it to `config/config.yaml`, or split it into several
+`config/*.yaml` files, and only set what differs). Everything under
+`config/*.yaml` except `config.yaml.dist` is gitignored, since real config
+carries environment-specific details. See `internal/config`'s package doc
+comment and `cmd/<service>/main.go`'s `configFilePaths` for exactly which
+files get loaded and how they merge. Secrets are never stored in a config
+file — only the *name* of the environment variable to read them from (e.g.
+`auth_token_env: "SERVICE_MCP_TOKEN"`). The service refuses to start if a
+required env var named in config is unset.
 
 ## Project layout
 

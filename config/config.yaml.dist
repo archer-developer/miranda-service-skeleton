@@ -1,0 +1,29 @@
+# <service-name> configuration template.
+#
+# This .dist file documents every available field with its built-in default
+# (see internal/config.Default()) and is checked into git; it is never
+# loaded directly. To configure a real deployment, copy it to
+# config/config.yaml (or split it into several config/*.yaml files) and edit
+# only what needs to differ — every config/*.yaml file is gitignored except
+# this one. Full merge semantics (which files get loaded, in what order, how
+# they combine): see internal/config's package doc comment and
+# cmd/<service>/main.go's configFilePaths.
+#
+# Secrets themselves never go in a config file, this one included — only the
+# *name* of an environment variable to read them from at startup (fields
+# ending in _env). See .env.example.
+
+# Address the HTTP server listens on (both /healthz and /mcp).
+http_addr: ":8790"
+
+# Name of the environment variable holding the shared bearer token MCP
+# clients (e.g. Miranda) must present to call /mcp. The service refuses to
+# start if this env var is unset or empty — an unconfigured token must fail
+# closed, never accept unauthenticated requests.
+auth_token_env: "SERVICE_MCP_TOKEN"
+
+logging:
+  # One of "debug", "info", "warn", "error". At "debug", verbose per-request
+  # logs are routed to logs/debug.log instead of stdout, to avoid flooding
+  # the systemd journal — see cmd/<service>/main.go's buildLogger.
+  level: "info"

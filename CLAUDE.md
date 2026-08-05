@@ -26,14 +26,24 @@ delete this paragraph and the `ping` tool.
   service needs a database, use `modernc.org/sqlite` (pure-Go) — never
   `mattn/go-sqlite3` or anything else requiring cgo. The binary runs
   host-native under `systemd --user`, not in a container.
-- **Config**: every field has a Go-level default in `internal/config.Default()`;
-  `config/config.yaml` only needs to override what differs. `Load()` starts
-  from `Default()` and unmarshals YAML on top, so unset keys keep their
-  default — this is a deliberate partial-merge trick via `yaml.Unmarshal`
-  into an already-populated struct. Call a `validate()` method at the end of
-  `Load()` to reject values `Default()` would never produce but a hand-edited
-  file could (empty required strings, a max below a min, an unrecognized
-  enum value, ...).
+- **Config**: every field has a Go-level default in `internal/config.Default()`.
+  `config/config.yaml.dist` is the single, checked-into-git source of truth
+  documenting every available field and its default — it is never loaded by
+  the running service. A real deployment provides any number of
+  `config/*.yaml` files (a single `config.yaml`, or split by topic), each
+  gitignored (only `config.yaml.dist` is tracked). `main.go`'s
+  `configFilePaths` lists them (`os.ReadDir`, not `filepath.Glob` — a
+  directory that's missing, unreadable, or named with glob metacharacters
+  must be handled explicitly and loudly, not silently swallowed as "no
+  matches") and passes the resulting paths, in that order, to
+  `config.Load(paths...)`, which starts from `Default()` and unmarshals each
+  file on top of it in turn — a deliberate partial-merge trick via
+  `yaml.Unmarshal` into an already-populated struct, applied once per file,
+  so unset keys keep their default and a later file overrides only the
+  fields it actually sets. A missing file is not an error. Call a
+  `validate()` method at the end of `Load()` to reject values `Default()`
+  would never produce but a hand-edited file could (empty required strings,
+  a max below a min, an unrecognized enum value, ...).
 - **Secrets are never in YAML.** Config stores only the *name* of an
   environment variable (`auth_token_env`, `api_key_env`, ...); the actual
   value is read from the process environment at startup via `os.Getenv`.
@@ -206,10 +216,12 @@ MIRANDA_DEPLOY_HOST=user@host ./scripts/deploy.sh
   and a generated `systemd --user` unit over `scp`/`ssh`, restarts the
   service, then polls `/healthz` a few times as a smoke test before
   declaring success.
-- `config/config.yaml` and `.env` are **never touched by deploy** — they
-  live on the target host and hold real secrets. Create `.env` by hand on
-  first deploy; the service's own startup check (empty required env var →
-  fatal) is the safety net if this is forgotten.
+- `config/*.yaml` (everything except the tracked `config.yaml.dist`
+  template) and `.env` are **never touched by deploy** — they live on the
+  target host and hold real, environment-specific values. Create them by
+  hand on first deploy (copy `config.yaml.dist` to `config/config.yaml` and
+  edit); the service's own startup check (empty required env var → fatal) is
+  the safety net if `.env` is forgotten.
 - The deploy host is passed via `MIRANDA_DEPLOY_HOST`, not hardcoded, so a
   copy-pasted `deploy.sh` can't silently deploy to the wrong machine.
 
